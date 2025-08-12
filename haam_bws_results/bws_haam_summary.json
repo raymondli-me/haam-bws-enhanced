@@ -1,0 +1,28 @@
+{
+  "dataset": "BWS Scores (20 attributes)",
+  "n_essays": 547,
+  "n_attributes": 20,
+  "model_performance": {
+    "Y": {
+      "r2_cv": 0.01858683463566164,
+      "r2_insample": 0.10561044389174512
+    },
+    "AI": {
+      "r2_cv": 0.20487462278873184,
+      "r2_insample": 0.26758250081841084
+    },
+    "HU": {
+      "r2_cv": 0.270840567850547,
+      "r2_insample": 0.34177349357301523
+    }
+  },
+  "residual_correlations": {
+    "AI_HU": 0.5535438824190055
+  },
+  "policy_similarities": {
+    "Y_AI": 0.7327707973871639,
+    "Y_HU": 0.6891799280587252,
+    "AI_HU": 0.9339388131643989
+  },
+  "timestamp": "2025-08-11T18:16:27.485063"
+}
