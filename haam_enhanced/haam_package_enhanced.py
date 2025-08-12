@@ -26,6 +26,7 @@ class HAAMAnalysisEnhanced:
                  features: np.ndarray,
                  feature_names: list = None,
                  standardize: bool = True,
+                 sample_split_post_lasso: bool = True,
                  random_state: int = 42):
         """
         Initialize Enhanced HAAM Analysis.
@@ -44,6 +45,10 @@ class HAAMAnalysisEnhanced:
             Names of features for output
         standardize : bool
             Whether to standardize features
+        sample_split_post_lasso : bool
+            Whether to use sample splitting for post-LASSO inference (default=True).
+            If True: Uses sample splitting for valid inference (debiased LASSO)
+            If False: Uses full sample OLS on selected features (may have selection bias)
         random_state : int
             Random seed
         """
@@ -54,6 +59,7 @@ class HAAMAnalysisEnhanced:
         self.n_features = features.shape[1]
         self.feature_names = feature_names or [f'Feature_{i+1}' for i in range(self.n_features)]
         self.standardize = standardize
+        self.sample_split_post_lasso = sample_split_post_lasso
         self.random_state = random_state
         
         # Standardize features if requested
@@ -124,6 +130,7 @@ class HAAMAnalysisEnhanced:
     def _fit_enhanced_post_lasso(self, X, y, outcome_name):
         """
         Fit post-LASSO with complete statistics.
+        Uses sample splitting if self.sample_split_post_lasso=True (default).
         """
         n_samples, n_features = X.shape
         
@@ -131,8 +138,10 @@ class HAAMAnalysisEnhanced:
         y_scaler = StandardScaler()
         y_std = y_scaler.fit_transform(y.reshape(-1, 1)).ravel()
         
-        # Sample splitting for debiased inference
-        if n_samples >= 100:
+        # Decide whether to use sample splitting based on flag and sample size
+        use_splitting = self.sample_split_post_lasso and n_samples >= 100
+        
+        if use_splitting:
             np.random.seed(self.random_state)
             indices = np.random.permutation(n_samples)
             n_half = n_samples // 2
@@ -199,17 +208,21 @@ class HAAMAnalysisEnhanced:
                 ols_result = None
         
         else:
-            # Not enough samples for splitting - use full sample
+            # Not using sample splitting - fit on full sample
+            # Step 1: Run LASSO to select features
             lasso = LassoCV(cv=5, max_iter=10000, random_state=self.random_state)
             lasso.fit(X, y_std)
             selected = np.where(np.abs(lasso.coef_) > 1e-10)[0]
+            n_selected = len(selected)
             
-            if len(selected) > 0:
+            # Step 2: Run OLS on selected features using full sample
+            if n_selected > 0:
                 X_selected = X[:, selected]
                 X_selected_const = sm.add_constant(X_selected)
                 ols_model = sm.OLS(y_std, X_selected_const)
-                ols_result = ols_model.fit(cov_type='HC3')
+                ols_result = ols_model.fit(cov_type='HC3')  # Heteroskedasticity-robust SEs
                 
+                # Extract full statistics
                 coefficients = np.zeros(n_features)
                 std_errors = np.zeros(n_features)
                 t_stats = np.zeros(n_features)
@@ -217,15 +230,17 @@ class HAAMAnalysisEnhanced:
                 ci_lower = np.zeros(n_features)
                 ci_upper = np.zeros(n_features)
                 
-                coefficients[selected] = ols_result.params[1:]
+                coefficients[selected] = ols_result.params[1:]  # Skip intercept
                 std_errors[selected] = ols_result.bse[1:]
                 t_stats[selected] = ols_result.tvalues[1:]
                 p_values[selected] = ols_result.pvalues[1:]
                 
+                # 95% confidence intervals
                 conf_int = ols_result.conf_int(alpha=0.05)
                 ci_lower[selected] = conf_int[1:, 0]
                 ci_upper[selected] = conf_int[1:, 1]
                 
+                # Model statistics
                 r2 = ols_result.rsquared
                 r2_adj = ols_result.rsquared_adj
                 f_stat = ols_result.fvalue
@@ -233,6 +248,7 @@ class HAAMAnalysisEnhanced:
                 aic = ols_result.aic
                 bic = ols_result.bic
             else:
+                # No features selected
                 coefficients = std_errors = t_stats = np.zeros(n_features)
                 p_values = np.ones(n_features)
                 ci_lower = ci_upper = np.zeros(n_features)
@@ -598,6 +614,7 @@ class HAAMAnalysisEnhanced:
         """Display comprehensive model summary."""
         print(f"\n  Sample size: {results['n_samples']}")
         print(f"  Features selected: {results['n_selected']}/{self.n_features}")
+        print(f"  Method: {'Sample-split debiased' if self.sample_split_post_lasso else 'Full-sample OLS'}")
         print(f"  R² (in-sample): {results['r2']:.4f}")
         print(f"  R² (adjusted): {results['r2_adj']:.4f}")
         print(f"  R² (CV): {results['r2_cv']:.4f}")

@@ -21,8 +21,11 @@ This enhanced version provides:
 
 ## How It Works
 
-### 1. Debiased LASSO with Sample Splitting
-The enhanced HAAM uses a two-stage approach for valid statistical inference:
+### 1. Post-LASSO Inference Options
+The enhanced HAAM provides two approaches for post-LASSO inference, controlled by the `sample_split_post_lasso` parameter:
+
+#### Option A: Sample Splitting (Default, `sample_split_post_lasso=True`)
+Debiased LASSO with two-stage sample splitting for valid inference:
 
 ```
 Stage 1: Feature Selection (First Half of Data)
@@ -35,10 +38,33 @@ Stage 2: Inference (Second Half of Data)
 - Generate valid p-values and confidence intervals
 ```
 
-This sample splitting approach ensures:
+Benefits:
 - Valid statistical inference (no overfitting bias)
 - Honest p-values and confidence intervals
 - Protection against post-selection inference problems
+
+#### Option B: Full Sample (`sample_split_post_lasso=False`)
+Traditional post-LASSO OLS using the full sample:
+
+```
+Stage 1: Feature Selection (Full Sample)
+- Run LASSO with cross-validation to select relevant features
+
+Stage 2: Inference (Full Sample)
+- Run OLS on selected features using same data
+- Calculate robust standard errors (HC3)
+- Generate p-values and confidence intervals
+```
+
+Benefits:
+- Uses all data for coefficient estimation
+- Higher statistical power
+- Better for smaller samples
+
+Trade-offs:
+- Potential selection bias in p-values
+- May underestimate standard errors
+- Less conservative inference
 
 ### 2. Double Machine Learning (DML)
 For causal effects (Y→AI, Y→HU, HU→AI), we use DML with cross-fitting:
@@ -92,7 +118,7 @@ social_class = df['social_class'].values
 ai_rating = df['ai_rating'].values
 human_rating = df['SC_RATING_11'].values
 
-# Initialize enhanced HAAM
+# Initialize enhanced HAAM with sample splitting (default)
 haam = HAAMAnalysisEnhanced(
     criterion=social_class,
     ai_judgment=ai_rating,
@@ -100,6 +126,19 @@ haam = HAAMAnalysisEnhanced(
     features=bws_features,
     feature_names=[...],  # Your feature names
     standardize=True,
+    sample_split_post_lasso=True,  # Default: use sample splitting
+    random_state=42
+)
+
+# Or without sample splitting (full sample OLS)
+haam_full = HAAMAnalysisEnhanced(
+    criterion=social_class,
+    ai_judgment=ai_rating,
+    human_judgment=human_rating,
+    features=bws_features,
+    feature_names=[...],
+    standardize=True,
+    sample_split_post_lasso=False,  # Use full sample for OLS
     random_state=42
 )
 
@@ -165,7 +204,8 @@ The 20 BWS attributes are divided into two groups:
 ## Statistical Methods
 
 ### Post-LASSO Inference
-- Uses sample splitting for valid inference
+- **With sample splitting (default)**: Valid debiased inference with honest p-values
+- **Without sample splitting**: Full-sample OLS with potentially biased but more powerful inference
 - Robust standard errors (HC3) for heteroskedasticity
 - Cross-validated R² for honest performance assessment
 
