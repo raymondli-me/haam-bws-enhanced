@@ -77,6 +77,8 @@ print("\n2. RUNNING ENHANCED HAAM ANALYSIS...")
 print("-"*60)
 
 # Initialize enhanced HAAM
+# Note: sample_split_post_lasso=True by default (debiased inference)
+# Set to False for full-sample OLS with more power but potential bias
 haam = HAAMAnalysisEnhanced(
     criterion=social_class,
     ai_judgment=ai_rating,
@@ -84,6 +86,7 @@ haam = HAAMAnalysisEnhanced(
     features=bws_features,
     feature_names=feature_names,
     standardize=True,
+    sample_split_post_lasso=True,  # Use sample splitting for valid inference (default)
     random_state=42
 )
 
